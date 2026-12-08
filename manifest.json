@@ -1,9 +1,14 @@
 {
   "manifest_version": 3,
   "name": "Vocabulary Translator",
-  "version": "1.1",
+  "version": "1.2",
   "description": "Translate and save vocabulary",
   "permissions": ["storage", "activeTab", "scripting"],
+  "host_permissions": [
+    "https://translate.googleapis.com/*",
+    "https://clients5.google.com/*",
+    "https://api.mymemory.translated.net/*"
+  ],
   "background": {
     "service_worker": "src/background/service-worker.js",
     "type": "module"
