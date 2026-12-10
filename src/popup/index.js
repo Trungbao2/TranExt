@@ -1,6 +1,9 @@
 import { storageService } from '../utils/storage.js';
 
 const DEFAULT_SPEECH_LANG = 'en-US';
+const BACKFILL_DELAY_MS = 250;
+const MAX_BACKFILL_PER_OPEN = 10;
+let isBackfillingPhonetics = false;
 const SPEAKER_ICON_SVG = `
   <svg width="16" height="16" viewBox="0 0 24 24" fill="none"
     stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
@@ -95,7 +98,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     listEl.innerHTML = vocabs.map(v => `
-      <div class="vocab-item">
+      <div class="vocab-item" data-id="${v.id}">
         <div class="vocab-text-row">
           <div class="vocab-text">${escapeHtml(v.text)}</div>
           <button
@@ -106,6 +109,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             aria-label="Phát âm ${escapeHtml(v.text)}"
           >${SPEAKER_ICON_SVG}</button>
         </div>
+        ${v.phonetic ? `<div class="vocab-phonetic">${escapeHtml(v.phonetic)}</div>` : ''}
         <div class="vocab-trans">${escapeHtml(v.translation)}</div>
         <button class="btn-del" data-id="${v.id}">Xóa</button>
       </div>
@@ -129,6 +133,73 @@ document.addEventListener('DOMContentLoaded', async () => {
         renderVocabs();
       });
     });
+
+    backfillMissingPhonetics(vocabs);
+  }
+
+  /**
+   * Gửi yêu cầu lấy phiên âm cho một từ vựng lên background worker.
+   * @param {object} vocab - Đối tượng từ vựng.
+   * @returns {Promise<string>} Chuỗi phiên âm hoặc chuỗi rỗng.
+   */
+  function requestVocabPhonetic(vocab) {
+    return new Promise((resolve) => {
+      chrome.runtime.sendMessage(
+        { action: 'FETCH_PHONETIC', id: vocab.id, text: vocab.text },
+        (response) => {
+          if (chrome.runtime.lastError || !response?.success) {
+            resolve('');
+            return;
+          }
+          resolve(response.phonetic || '');
+        }
+      );
+    });
+  }
+
+  /**
+   * Tự động bổ sung phiên âm cho các từ cũ chưa từng kiểm tra (giới hạn mỗi lần mở popup).
+   * @param {Array<object>} vocabs - Danh sách từ vựng hiện tại.
+   */
+  async function backfillMissingPhonetics(vocabs) {
+    if (isBackfillingPhonetics) {
+      return;
+    }
+
+    const targets = vocabs
+      .filter((item) => !item.phonetic && !item.phoneticChecked)
+      .slice(0, MAX_BACKFILL_PER_OPEN);
+
+    if (targets.length === 0) {
+      return;
+    }
+
+    isBackfillingPhonetics = true;
+    try {
+      for (let i = 0; i < targets.length; i += 1) {
+        const vocab = targets[i];
+        const phonetic = await requestVocabPhonetic(vocab);
+        vocab.phoneticChecked = true;
+
+        if (phonetic) {
+          vocab.phonetic = phonetic;
+          const itemEl = document.querySelector(`.vocab-item[data-id="${vocab.id}"]`);
+          const textRowEl = itemEl?.querySelector('.vocab-text-row');
+          if (itemEl && textRowEl && !itemEl.querySelector('.vocab-phonetic')) {
+            const phoneticEl = document.createElement('div');
+            phoneticEl.className = 'vocab-phonetic';
+            phoneticEl.textContent = phonetic;
+            textRowEl.insertAdjacentElement('afterend', phoneticEl);
+          }
+        }
+
+        if (i < targets.length - 1) {
+          await new Promise((resolve) => setTimeout(resolve, BACKFILL_DELAY_MS));
+        }
+      }
+    } finally {
+      isBackfillingPhonetics = false;
+    }
   }
 
   const enableExt = document.getElementById('enable-ext');

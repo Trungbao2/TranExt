@@ -5,10 +5,28 @@ export const storageService = {
     
     if (existingIndex >= 0) {
       vocabularies[existingIndex].savedAt = Date.now();
+      if (vocabObj.phonetic && !vocabularies[existingIndex].phonetic) {
+        vocabularies[existingIndex].phonetic = vocabObj.phonetic;
+      }
+      if (vocabObj.phoneticChecked) {
+        vocabularies[existingIndex].phoneticChecked = true;
+      }
     } else {
       vocabularies.unshift({ ...vocabObj, id: Date.now(), savedAt: Date.now() });
     }
     
+    await chrome.storage.local.set({ vocabularies });
+  },
+
+  async updateVocabularyPhonetic(id, phonetic) {
+    const { vocabularies = [] } = await chrome.storage.local.get('vocabularies');
+    const target = vocabularies.find((v) => v.id === id);
+    if (!target) {
+      return;
+    }
+
+    target.phonetic = phonetic || '';
+    target.phoneticChecked = true;
     await chrome.storage.local.set({ vocabularies });
   },
 
