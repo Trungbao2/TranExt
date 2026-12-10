@@ -77,6 +77,13 @@ body {
 .btn-speak.speaking {
   color: #1976D2;
 }
+.vocab-phonetic {
+  color: #666;
+  font-size: 13px;
+  font-style: italic;
+  margin-bottom: 4px;
+  word-break: break-word;
+}
 .vocab-trans { color: #555; font-size: 14px; }
 .btn-del {
   position: absolute;
